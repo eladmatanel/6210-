@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מחשבון ASHRAE 62.1-2022</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f6f8;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 700px;
+            margin: 0 auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-top: 5px solid #2c3e50;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            font-size: 26px;
+            margin-bottom: 10px;
+        }
+        h2 {
+            text-align: center;
+            color: #7f8c8d;
+            font-size: 16px;
+            font-weight: normal;
+            margin-top: 0;
+            margin-bottom: 30px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        select, input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 16px;
+            box-sizing: border-box;
+            background-color: #fff;
+        }
+        .checkbox-group {
+            background-color: #e9ecef;
+            padding: 12px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+        }
+        .checkbox-group input {
+            width: 20px;
+            height: 20px;
+            margin-left: 10px;
+        }
+        .checkbox-group label {
+            margin: 0;
+            font-weight: normal;
+            cursor: pointer;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            background-color: #2980b9;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #1c5985;
+        }
+        #result {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 4px;
+            text-align: center;
+            display: none;
+        }
+        .result-val {
+            font-size: 36px;
+            font-weight: bold;
+            color: #155724;
+            display: block;
+            margin: 10px 0;
+        }
+        .details {
+            text-align: right;
+            font-size: 14px;
+            margin-top: 15px;
+            border-top: 1px dashed #aaa;
+            padding-top: 10px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>מחשבון אוויר צח</h1>
+    <h2>תקן ASHRAE 62.1-2022 (טבלה 6-1 + נספח D)</h2>
+
+    <label for="spaceType">סוג חלל:</label>
+    <select id="spaceType">
+        <option value="" disabled selected>--- בחר סוג חלל מהרשימה ---</option>
+        </select>
+
+    <label for="area">שטח החלל (מ"ר):</label>
+    <input type="number" id="area" placeholder="הזן מטר רבוע" step="0.1">
+
+    <label for="people">כמות אנשים:</label>
+    <input type="number" id="people" placeholder="הזן מספר אנשים צפוי">
+
+    <div class="checkbox-group">
+        <input type="checkbox" id="defaultPeople">
+        <label for="defaultPeople">כמות האנשים לא ידועה לי (חשב לפי ברירת מחדל מהתקן)</label>
+    </div>
+
+    <button onclick="calculate()">חשב CFM נדרש</button>
+
+    <div id="result">
+        כמות אוויר צח נדרשת:
+        <span class="result-val" id="cfmOutput">0 CFM</span>
+        <div class="details" id="calcDetails"></div>
+    </div>
+</div>
+
+<script>
+    // רשימת הנתונים המלאה לפי ASHRAE 62.1-2022
+    const spaces = [
+        // --- וטרינריה ---
+        {name: "וטרינריה - חדר בדיקה (Animal exam room)", rp: 10, ra: 0.12, density: 20},
+        {name: "וטרינריה - הדמיה (Animal imaging MRI/CT/PET)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - חדר ניתוח (Animal operating rooms)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - התאוששות מניתוח (Animal postoperative recovery room)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - חדר הכנה (Animal preparation rooms)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - חדר פרוצדורות (Animal procedure room)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - חדר רחצה לפני ניתוח (Animal surgery scrub)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - החזקת חיות גדולות (Large-animal holding room)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - נתיחה לאחר מוות (Necropsy)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - כלובים חיות קטנות סטטי (Small-animal-cage room static)", rp: 10, ra: 0.18, density: 20},
+        {name: "וטרינריה - כלובים חיות קטנות מאוורר (Small-animal-cage room ventilated)", rp: 10, ra: 0.18, density: 20},
+
+        // --- כליאה ---
+        {name: "כליאה - קבלה והמתנה (Booking/waiting)", rp: 7.5, ra: 0.06, density: 50},
+        {name: "כליאה - תא (Cell)", rp: 5, ra: 0.12, density: 25},
+        {name: "כליאה - חדר יום (Dayroom)", rp: 5, ra: 0.06, density: 30},
+        {name: "כליאה - עמדות שמירה (Guard stations)", rp: 5, ra: 0.06, density: 15},
+
+        // --- חינוך ---
+        {name: "חינוך - כיתת אומנות (Art classroom)", rp: 10, ra: 0.18, density: 20},
+        {name: "חינוך - כיתת לימוד גיל 5-8 (Classrooms ages 5-8)", rp: 10, ra: 0.12, density: 25},
+        {name: "חינוך - כיתת לימוד גיל 9+ (Classrooms age 9 plus)", rp: 10, ra: 0.12, density: 35},
+        {name: "חינוך - חדר מחשבים (Computer lab)", rp: 10, ra: 0.12, density: 25},
+        {name: "חינוך - חדר חולים בגן (Daycare sickroom)", rp: 10, ra: 0.18, density: 25},
+        {name: "חינוך - גן ילדים עד גיל 4 (Daycare through age 4)", rp: 10, ra: 0.18, density: 25},
+        {name: "חינוך - כיתת הרצאה (Lecture classroom)", rp: 7.5, ra: 0.06, density: 65},
+        {name: "חינוך - אולם הרצאות מושבים קבועים (Lecture hall fixed seats)", rp: 7.5, ra: 0.06, density: 150},
+        {name: "חינוך - ספרייה (Libraries)", rp: 10, ra: 0.12, density: 25},
+        {name: "חינוך - מרכז מדיה (Media center)", rp: 10, ra: 0.12, density: 25},
+        {name: "חינוך - רב תכליתי (Multi-use assembly)", rp: 7.5, ra: 0.06, density: 100},
+        {name: "חינוך - מוזיקה/תיאטרון/מחול (Music/theater/dance)", rp: 10, ra: 0.06, density: 35},
+        {name: "חינוך - מעבדות מדע (Science laboratories)", rp: 10, ra: 0.18, density: 25},
+        {name: "חינוך - מעבדות אוניברסיטה (University/college laboratories)", rp: 10, ra: 0.18, density: 25},
+        {name: "חינוך - סדנת עץ/מתכת (Wood/metal shop)", rp: 10, ra: 0.18, density: 20},
+
+        // --- מזון ---
+        {name: "מזון - ברים/לונג' (Bars, cocktail lounges)", rp: 7.5, ra: 0.18, density: 100},
+        {name: "מזון - קפיטריה/מזון מהיר (Cafeteria/fast-food dining)", rp: 7.5, ra: 0.18, density: 100},
+        {name: "מזון - מטבח (Kitchen cooking)", rp: 7.5, ra: 0.12, density: 20},
+        {name: "מזון - מסעדה אזור ישיבה (Restaurant dining rooms)", rp: 7.5, ra: 0.18, density: 70},
+
+        // --- כללי ---
+        {name: "כללי - חדר הפסקה (Break rooms)", rp: 5, ra: 0.06, density: 25},
+        {name: "כללי - פינת קפה (Coffee stations)", rp: 5, ra: 0.06, density: 20},
+        {name: "כללי - חדר ישיבות (Conference/meeting)", rp: 5, ra: 0.06, density: 50},
+        {name: "כללי - מסדרונות (Corridors)", rp: 0, ra: 0.06, density: 0},
+        {name: "כללי - מחסן נוזלים/ג'ל (Occupiable storage rooms for liquids or gels)", rp: 5, ra: 0.12, density: 2},
+
+        // --- מלון ומגורים ---
+        {name: "מגורים - מגורי צבא (Barracks sleeping areas)", rp: 5, ra: 0.06, density: 20},
+        {name: "מגורים - חדר שינה/סלון (Bedroom/living room)", rp: 5, ra: 0.06, density: 10},
+        {name: "מלון - מכבסה מרכזית (Laundry rooms, central)", rp: 5, ra: 0.12, density: 10},
+        {name: "מלון - מכבסה בתוך יחידה (Laundry rooms within dwelling units)", rp: 5, ra: 0.12, density: 10},
+        {name: "מלון - לובי (Lobbies/prefunction)", rp: 7.5, ra: 0.06, density: 30},
+        {name: "מלון - התקהלות רב תכליתית (Multipurpose assembly)", rp: 5, ra: 0.06, density: 120},
+
+        // --- שונות ---
+        {name: "שונות - בנק/לובי בנק (Banks or bank lobbies)", rp: 7.5, ra: 0.06, density: 15},
+        {name: "שונות - כספות בנק (Bank vaults/safe deposit)", rp: 5, ra: 0.06, density: 5},
+        {name: "שונות - חדר מחשבים ללא הדפסה (Computer not printing)", rp: 5, ra: 0.06, density: 4},
+        {name: "שונות - חדר קירור/הקפאה (Freezer and refrigerated spaces <10°C)", rp: 10, ra: 0, density: 0},
+        {name: "תעשייה - כללי ללא חומרים מסוכנים (Manufacturing - no hazmat)", rp: 5, ra: 0.18, density: 7},
+        {name: "תעשייה - עם חומרים מסוכנים (Manufacturing - with hazmat)", rp: 10, ra: 0.18, density: 7},
+        {name: "תעשייה - הכנת תרופות (Pharmacy prep. area)", rp: 5, ra: 0.18, density: 10},
+        {name: "תעשייה - סטודיו צילום (Photo studios)", rp: 5, ra: 0.12, density: 10},
+        {name: "תעשייה - משלוח/קבלה (Shipping/receiving)", rp: 10, ra: 0.12, density: 2},
+        {name: "תעשייה - מיון/אריזה/הרכבה (Sorting, packing, light assembly)", rp: 7.5, ra: 0.12, density: 7},
+        {name: "תעשייה - ארון תקשורת (Telephone closets)", rp: 0, ra: 0, density: 0},
+        {name: "תעשייה - המתנה לתחבורה (Transportation waiting)", rp: 7.5, ra: 0.06, density: 100},
+        {name: "תעשייה - מחסנים (Warehouses)", rp: 10, ra: 0.06, density: 2},
+
+        // --- משרדים ---
+        {name: "משרד - חדר הפסקה (Breakrooms)", rp: 5, ra: 0.12, density: 50},
+        {name: "משרד - לובי כניסה ראשי (Main entry lobbies)", rp: 5, ra: 0.06, density: 10},
+        {name: "משרד - מחסן חומרים יבשים (Occupiable storage rooms for dry materials)", rp: 5, ra: 0.06, density: 2},
+        {name: "משרד - חלל משרדי (Office space)", rp: 5, ra: 0.06, density: 5},
+        {name: "משרד - קבלה (Reception areas)", rp: 5, ra: 0.06, density: 30},
+        {name: "משרד - חדר טלפון/דאטה (Telephone/data entry)", rp: 5, ra: 0.06, density: 60},
+
+        // --- התקהלות ציבורית ---
+        {name: "התקהלות - אודיטוריום אזור ישיבה (Auditorium seating area)", rp: 5, ra: 0.06, density: 150},
+        {name: "התקהלות - בית משפט (Courtrooms)", rp: 5, ra: 0.06, density: 70},
+        {name: "התקהלות - בית מחוקקים (Legislative chambers)", rp: 5, ra: 0.06, density: 50},
+        {name: "התקהלות - ספרייה ציבורית (Libraries)", rp: 5, ra: 0.12, density: 10},
+        {name: "התקהלות - לובי (Lobbies)", rp: 5, ra: 0.06, density: 150},
+        {name: "התקהלות - מוזיאון ילדים (Museums children's)", rp: 7.5, ra: 0.12, density: 40},
+        {name: "התקהלות - מוזיאון/גלריה (Museums/galleries)", rp: 7.5, ra: 0.06, density: 40},
+        {name: "התקהלות - מקום תפילה/בית כנסת (Places of religious worship)", rp: 5, ra: 0.06, density: 120},
+
+        // --- מגורים ---
+        {name: "מגורים - מסדרונות משותפים (Common corridors)", rp: 0, ra: 0.06, density: 0},
+
+        // --- מסחר ---
+        {name: "מסחר - מכירות (Sales)", rp: 7.5, ra: 0.12, density: 15},
+        {name: "מסחר - מספרה (Barbershop)", rp: 7.5, ra: 0.06, density: 25},
+        {name: "מסחר - מכון יופי/ציפורניים (Beauty and nail salons)", rp: 20, ra: 0.12, density: 25},
+        {name: "מסחר - מכבסה בשירות עצמי (Coin-operated laundries)", rp: 7.5, ra: 0.12, density: 20},
+        {name: "מסחר - קניון שטח משותף (Mall common areas)", rp: 7.5, ra: 0.06, density: 40},
+        {name: "מסחר - חנות חיות (Pet shops animal areas)", rp: 7.5, ra: 0.18, density: 10},
+        {name: "מסחר - סופרמרקט (Supermarket)", rp: 7.5, ra: 0.06, density: 8},
+
+        // --- ספורט ובידור ---
+        {name: "ספורט - באולינג אזור ישיבה (Bowling alley seating)", rp: 10, ra: 0.12, density: 40},
+        {name: "ספורט - רחבת ריקודים (Disco/dance floors)", rp: 20, ra: 0.06, density: 100},
+        {name: "ספורט - קזינו (Gambling casinos)", rp: 7.5, ra: 0.18, density: 120},
+        {name: "ספורט - משחקי וידאו (Game arcades)", rp: 7.5, ra: 0.18, density: 20},
+        {name: "ספורט - זירה/אולם משחקים (Gym, sports arena play area)", rp: 20, ra: 0.18, density: 7},
+        {name: "ספורט - חדר אירובי (Health club/aerobics room)", rp: 20, ra: 0.06, density: 40},
+        {name: "ספורט - חדר כושר/משקולות (Health club/weight rooms)", rp: 20, ra: 0.06, density: 10},
+        {name: "ספורט - יציע קהל (Spectator areas)", rp: 7.5, ra: 0.06, density: 150},
+        {name: "ספורט - במה/אולפן (Stages, studios)", rp: 10, ra: 0.06, density: 70},
+        {name: "ספורט - בריכה ומשטח (Swimming pool and deck)", rp: 0, ra: 0.48, density: 0},
+
+        // --- רפואה (נספח D) ---
+        {name: "רפואה - חדר לידה (Birthing room)", rp: 10, ra: 0.18, density: 15},
+        {name: "רפואה - הדמיה (Class 1 imaging rooms)", rp: 7.5, ra: 0.12, density: 5},
+        {name: "רפואה - טיפול שיניים (Dental operatory)", rp: 10, ra: 0.18, density: 20},
+        {name: "רפואה - חדר בדיקה כללי (General examination room)", rp: 7.5, ra: 0.6, density: 20},
+        {name: "רפואה - טיפול שיניים אחר (Other dental treatment areas)", rp: 5, ra: 0.06, density: 5},
+        {name: "רפואה - פיזיותרפיה אימון (Physical therapy exercise area)", rp: 20, ra: 0.18, density: 7},
+        {name: "רפואה - פיזיותרפיה חדר פרטי (Physical therapy individual room)", rp: 10, ra: 0.12, density: 20},
+        {name: "רפואה - בריכה טיפולית (Physical therapeutic pool area)", rp: 0, ra: 0.48, density: 0},
+        {name: "רפואה - פרוטזות ואורתופדיה (Prosthetics and orthotics room)", rp: 10, ra: 0.18, density: 20},
+        {name: "רפואה - ייעוץ פסיכיאטרי (Psychiatric consultation room)", rp: 5, ra: 0.06, density: 20},
+        {name: "רפואה - בדיקה פסיכיאטרית (Psychiatric examination room)", rp: 5, ra: 0.06, density: 20},
+        {name: "רפואה - חדר קבוצה פסיכיאטרי (Psychiatric group room)", rp: 5, ra: 0.3, density: 50},
+        {name: "רפואה - חדר בידוד פסיכיאטרי (Psychiatric seclusion room)", rp: 10, ra: 0.12, density: 5},
+        {name: "רפואה - קלינאי תקשורת (Speech therapy room)", rp: 5, ra: 0.06, density: 20},
+        {name: "רפואה - טיפול דחוף בדיקה (Urgent care examination room)", rp: 7.5, ra: 0.6, density: 20},
+        {name: "רפואה - טיפול דחוף השגחה (Urgent care observation room)", rp: 5, ra: 0.06, density: 20},
+        {name: "רפואה - טיפול דחוף (Urgent care treatment room)", rp: 7.5, ra: 0.6, density: 20},
+        {name: "רפואה - טיפול דחוף טריאז' (Urgent care triage room)", rp: 10, ra: 0.9, density: 20}
+    ];
+
+    // מיון הרשימה לפי א-ב
+    spaces.sort((a, b) => a.name.localeCompare(b.name));
+
+    // מילוי ה-Select
+    const selectEl = document.getElementById('spaceType');
+    spaces.forEach((item, index) => {
+        let opt = document.createElement('option');
+        opt.value = index;
+        opt.innerHTML = item.name;
+        selectEl.appendChild(opt);
+    });
+
+    // לוגיקה של הצ'קבוקס
+    const checkBox = document.getElementById('defaultPeople');
+    const peopleInput = document.getElementById('people');
+
+    checkBox.addEventListener('change', function() {
+        if (this.checked) {
+            peopleInput.value = '';
+            peopleInput.disabled = true;
+            peopleInput.style.backgroundColor = "#e9ecef";
+        } else {
+            peopleInput.disabled = false;
+            peopleInput.style.backgroundColor = "#fff";
+        }
+    });
+
+    function calculate() {
+        const selectedIndex = selectEl.value;
+        const areaM2 = parseFloat(document.getElementById('area').value);
+        let people = parseInt(document.getElementById('people').value);
+        const isDefaultPeople = checkBox.checked;
+
+        if (!selectedIndex) {
+            alert("נא לבחור סוג חלל מהרשימה");
+            return;
+        }
+        if (isNaN(areaM2) || areaM2 <= 0) {
+            alert("נא להזין שטח תקין במ\"ר");
+            return;
+        }
+
+        const data = spaces[selectedIndex];
+        const areaFt2 = areaM2 * 10.7639; // המרה מ-מ"ר לרגל רבוע
+
+        let peopleCalc = 0;
+        let peopleNote = "";
+
+        if (isDefaultPeople) {
+            // חישוב אנשים לפי צפיפות (ברירת מחדל מהתקן)
+            if (data.density === 0 && data.rp === 0) {
+                peopleCalc = 0;
+                peopleNote = "(לא רלוונטי לחלל זה)";
+            } else {
+                // density הוא לכל 1000 רגל רבוע
+                peopleCalc = Math.ceil((areaFt2 / 1000) * data.density);
+                peopleNote = `(לפי צפיפות: ${data.density} ל-1000 ft²)`;
+            }
+        } else {
+            if (isNaN(people) || people < 0) {
+                alert("נא להזין מספר אנשים או לסמן את תיבת ברירת המחדל");
+                return;
+            }
+            peopleCalc = people;
+            peopleNote = "(הזנה ידנית)";
+        }
+
+        // חישוב סופי: Vbz = Rp*Pz + Ra*Az
+        const airForPeople = data.rp * peopleCalc;
+        const airForArea = data.ra * areaFt2;
+        const totalCFM = airForPeople + airForArea;
+
+        // הצגת תוצאות
+        document.getElementById('result').style.display = 'block';
+        document.getElementById('cfmOutput').innerText = Math.round(totalCFM) + " CFM";
+        
+        document.getElementById('calcDetails').innerHTML = `
+            <strong>פירוט הנתונים:</strong><br>
+            סוג חלל: ${data.name}<br>
+            שטח: ${areaM2} מ"ר (${Math.round(areaFt2)} ft²)<br>
+            מספר אנשים: ${peopleCalc} ${peopleNote}<br>
+            -------------------------------------<br>
+            מקדם לאדם (Rp): ${data.rp} CFM<br>
+            מקדם לשטח (Ra): ${data.ra} CFM/ft²<br>
+            אוויר עבור אנשים: ${airForPeople.toFixed(1)} CFM<br>
+            אוויר עבור שטח: ${airForArea.toFixed(1)} CFM
+        `;
+    }
+</script>
+
+</body>
+</html>
